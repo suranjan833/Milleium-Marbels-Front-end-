@@ -105,6 +105,7 @@ export default function LiveStockDetailHero({ data }: LiveStockDetailHeroProps) 
         email: formData.email,
         phone: formData.phone,
         message: formData.message,
+        subject: `Stone Enquiry: ${data.name}${data.lot_number ? ` (Lot: ${data.lot_number})` : ""}`,
       });
       setSubmitted(true);
       setTimeout(() => {

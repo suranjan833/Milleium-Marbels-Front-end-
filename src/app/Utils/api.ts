@@ -14,7 +14,7 @@ const STOCKYARD_API_BASE = `${base_url}api/stockyard/stones/`;
 const BLOG_API_BASE = `${base_url}api/blog/articles/`;
 const OUR_CLIENTS_API_BASE = `${base_url}api/insight/our-clients/`;
 const EVENTS_API_BASE = `${base_url}api/insight/events/`;
-
+                                
 interface FetchStonesParams {
   page?: number;
   search?: string;
@@ -215,58 +215,86 @@ export interface ContactFormPayload {
 export async function sendContactMessage(
   payload: ContactFormPayload
 ): Promise<{ success: boolean; message?: string }> {
-  const url = `${base_url}api/contact-us/send-us-a-message/`;
   const sanitizedPayload = {
     ...payload,
     subject: payload.subject?.trim() || "General Inquiry",
   };
-  const res = await fetch(url, {
+
+  // 1. Send to internal Next.js API route (which creates a Lead in Frappe CRM securely)
+  const res = await fetch("/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(sanitizedPayload),
   });
 
+  const data = await res.json().catch(() => null);
+
   if (!res.ok) {
-    let errorMessage = `Failed to send message: ${res.status} ${res.statusText}`;
-    try {
-      const errorData = await res.json();
-      if (typeof errorData === "object" && errorData !== null) {
-        const firstKey = Object.keys(errorData)[0];
-        const val = errorData[firstKey];
-        if (Array.isArray(val) && val.length > 0) {
-          errorMessage = `${val[0]}`;
-        } else if (typeof val === "string") {
-          errorMessage = val;
-        } else if (errorData.detail) {
-          errorMessage = errorData.detail;
-        }
-      }
-    } catch {
-      // fallback to statusText
-    }
-    throw new Error(errorMessage);
+    const errorMsg =
+      data?.message || `Failed to send message: ${res.status} ${res.statusText}`;
+    throw new Error(errorMsg);
   }
 
-  return res.json();
+  // 2. Also send to previous Django/legacy backend if reachable (best-effort backup)
+  try {
+    const legacyUrl = `${base_url}api/contact-us/send-us-a-message/`;
+    await fetch(legacyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sanitizedPayload),
+    });
+  } catch (err) {
+    // Legacy endpoint failure shouldn't fail user experience since Frappe CRM already received the lead
+    console.warn("Legacy backend contact sync skipped:", err);
+  }
+
+  return { success: true, message: data?.message };
 }
 
 export async function sendGetInTouch(
-  payload: Omit<ContactFormPayload, "subject">
+  payload: Partial<ContactFormPayload>
 ): Promise<{ success: boolean; message?: string }> {
-  const url = `${base_url}api/contact-us/GetInTouch/`;
-  const res = await fetch(url, {
+  const sanitizedPayload = {
+    name: payload.name || "",
+    email: payload.email || "",
+    phone: payload.phone || "",
+    message: payload.message || "",
+    subject: payload.subject?.trim() || "Get In Touch Inquiry",
+  };
+
+  // 1. Send to internal Next.js API route (Frappe CRM)
+  const res = await fetch("/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(sanitizedPayload),
   });
 
+  const data = await res.json().catch(() => null);
+
   if (!res.ok) {
-    throw new Error(
-      `Failed to send message: ${res.status} ${res.statusText}`
-    );
+    const errorMsg =
+      data?.message || `Failed to send message: ${res.status} ${res.statusText}`;
+    throw new Error(errorMsg);
   }
 
-  return res.json();
+  // 2. Also send to previous Django/legacy backend if reachable (best-effort backup)
+  try {
+    const legacyUrl = `${base_url}api/contact-us/GetInTouch/`;
+    await fetch(legacyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: sanitizedPayload.name,
+        email: sanitizedPayload.email,
+        phone: sanitizedPayload.phone,
+        message: sanitizedPayload.message,
+      }),
+    });
+  } catch (err) {
+    console.warn("Legacy GetInTouch sync skipped:", err);
+  }
+
+  return { success: true, message: data?.message };
 }
 
 // ===========================
