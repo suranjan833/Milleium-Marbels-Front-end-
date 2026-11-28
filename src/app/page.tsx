@@ -15,6 +15,7 @@ import HomepageSlider, {
 import section5img from "../../public/assets/homepage/arrowleftwithimg.png";
 import ContactSection from "./components/home/ContactSection";
 import OurClients from "./components/home/OurClients";
+import FaqSection from "./components/home/FaqSection";
 import ringarrowdownmobile from "../../public/assets/homepage/ringarrowdownformobile.png";
 import LazySection from "./components/common/LazySection";
 
@@ -353,7 +354,12 @@ export default function Home() {
         <OurClients />
       </LazySection>
 
-      {/* Section 7 */}
+      {/* Section 7: FAQ */}
+      <LazySection animation="fade-up">
+        <FaqSection />
+      </LazySection>
+
+      {/* Section 8 */}
       <LazySection animation="fade-up">
         <ContactSection />
       </LazySection>
